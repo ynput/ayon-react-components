@@ -26,11 +26,13 @@ const Swatch = styled.span`
   border-radius: var(--border-radius-m);
 `
 
-export interface ColorFieldProps extends Omit<InputColorProps, 'onChange' | 'value' | 'format'> {
+export interface ColorFieldProps
+  extends Omit<InputColorProps, 'onChange' | 'onInput' | 'value' | 'format'> {
   /** Color as a hex string */
   value: string
+  /** Called with each colour while it is picked, so a preview can follow it */
   onChange: (value: string) => void
-  /** Color picks are confirmed in a dialog, so this is called on every change */
+  /** Called once the pick is confirmed: the picker is closed or the field loses focus */
   onCommit?: (value: string) => void
   isSubmitting?: boolean
   isReadOnly?: boolean
@@ -46,8 +48,12 @@ export const ColorField = ({
   title,
   ...props
 }: ColorFieldProps) => {
+  const toHex = (next: string | number[]) => (typeof next === 'string' ? next : value)
+
+  const handleInput: InputColorProps['onInput'] = (event) => onChange(toHex(event.target.value))
+
   const handleChange: InputColorProps['onChange'] = (event) => {
-    const nextValue = typeof event.target.value === 'string' ? event.target.value : value
+    const nextValue = toHex(event.target.value)
     onChange(nextValue)
     onCommit?.(nextValue)
   }
@@ -67,6 +73,7 @@ export const ColorField = ({
       value={value}
       format="hex"
       onChange={handleChange}
+      onInput={handleInput}
       data-tooltip={title}
       className={clsx(className, { submitting: isSubmitting })}
     />
