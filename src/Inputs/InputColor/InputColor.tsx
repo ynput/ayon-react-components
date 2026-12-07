@@ -57,9 +57,15 @@ const formatsConfig = {
   },
 }
 
-export interface InputColorProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> {
+export interface InputColorProps
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'onChange' | 'onInput'> {
   value: string | number[]
   onChange: (event: { target: { value: string | number[] } }) => void
+  /**
+   * Called with each colour while it is picked in the browser's picker, before `onChange`
+   * confirms it. Lets a host preview the colour live. Not called for the dialog formats.
+   */
+  onInput?: (event: { target: { value: string | number[] } }) => void
   alpha?: boolean
   format?: 'hex' | 'float' | 'uint8' | 'uint16'
   pt?: {
@@ -69,7 +75,7 @@ export interface InputColorProps extends Omit<HTMLAttributes<HTMLDivElement>, 'o
 
 // REACT FUNCTIONAL COMPONENT
 export const InputColor = forwardRef<HTMLDivElement, InputColorProps>(
-  ({ value, onChange, alpha, format = 'hex', pt = { preview: {} }, ...props }, ref) => {
+  ({ value, onChange, onInput, alpha, format = 'hex', pt = { preview: {} }, ...props }, ref) => {
     const isHex = format === 'hex'
 
     let initValue: string | number[]
@@ -137,24 +143,27 @@ export const InputColor = forwardRef<HTMLDivElement, InputColorProps>(
       // handles the native color input on change (always a hex string)
       const value = e.target?.value
 
+      let next: string | number[] = value
       // if format is hex no conversion required
-      if (isHex) return setLocalValue(value)
+      if (!isHex) {
+        let floats: number[] = []
+        if (value) {
+          // convert to floats
+          const matches = value.slice(1, 7).match(/.{1,2}/g)
 
-      let floats: number[] = []
-      if (value) {
-        // convert to floats
-        const matches = value.slice(1, 7).match(/.{1,2}/g)
-
-        if (matches) {
-          floats = matches.map((v) => hexToFloat(v))
+          if (matches) {
+            floats = matches.map((v) => hexToFloat(v))
+          }
         }
+
+        if (format === 'float') next = floats
+        else if (format === 'uint8') next = floats.map((v) => floatToInt8(v))
+        else if (format === 'uint16') next = floats.map((v) => floatToInt16(v))
       }
 
-      if (format === 'float') return setLocalValue(floats)
-
-      if (format === 'uint8') return setLocalValue(floats.map((v) => floatToInt8(v)))
-
-      if (format === 'uint16') return setLocalValue(floats.map((v) => floatToInt16(v)))
+      setLocalValue(next)
+      // the dialog formats are confirmed with Apply, so they are not previewed
+      if (!useDialog) onInput?.({ target: { value: next } })
     }
 
     const handleOpenDialog = () => {
