@@ -31,6 +31,7 @@ export const getFilteredOptions = (
           key: (option) => (option.parentId ? option.label : option.searchLabel),
           threshold: matchSorter.rankings.CONTAINS,
         },
+        { key: (option) => option.searchTerms ?? [], threshold: matchSorter.rankings.CONTAINS },
       ],
       baseSort: (a, b) => {
         const aIsRoot = !a.item.searchOnly
