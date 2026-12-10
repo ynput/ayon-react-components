@@ -19,6 +19,7 @@ export type FilterValue = {
   isCustom?: boolean
   filled?: boolean // a coloured value filled with its colour (e.g. a status) instead of tinted
   parentId?: string | null
+  searchTerms?: string[] // extra text the value is found by when searching, never shown
   pt?: FilterValuePt
 }
 
@@ -75,6 +76,7 @@ export interface Option extends Filter {
   parentId?: string | null // parent filter id
   searchOnly?: boolean //  It will be shown when searching but hidden usually
   searchLabel?: string // label to be shown when searching
+  searchTerms?: string[] // extra text the option is found by when searching, never shown
   contentBefore?: React.ReactNode // content to be shown before the filter
   contentAfter?: React.ReactNode // content to be shown after the filter
   pt?: FilterValuePt // pass-through styles for the filter value
