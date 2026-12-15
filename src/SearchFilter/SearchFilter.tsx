@@ -38,6 +38,11 @@ export type SearchFilterQuickAction =
       values?: string[]
     }
 
+const GROUP_ID_PREFIX = 'group-'
+
+const getOpenFilterId = (parentId: string | null) =>
+  parentId?.startsWith(GROUP_ID_PREFIX) ? null : parentId
+
 export interface SearchFilterProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
   filters: Filter[]
   onChange: (filters: Filter[]) => void
@@ -47,7 +52,7 @@ export interface SearchFilterProps extends Omit<React.HTMLAttributes<HTMLDivElem
   onQuickAction?: (id: string) => void
   compact?: boolean // shrink the bar to 28px with smaller padding/text (left search icon stays normal)
   onFinish?: (filters: Filter[]) => void
-  // live search text plus the filter whose value dropdown is open (null at root level)
+  // live search text plus the filter whose value dropdown is open (null at root level and in group menus)
   onSearchChange?: (search: string, filter: string | null) => void
   enableGlobalSearch?: boolean
   globalSearchConfig?: {
@@ -177,7 +182,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
     // index of the currently highlighted dropdown option (React state instead of browser focus)
     const [highlightedOptionIndex, setHighlightedOptionIndex] = useState<number | null>(null)
 
-    // the last pair passed to onSearchChange; a ref so handlers in the same event see it settled
+    // the current pair in a ref, so handlers in the same event see it settled
     const searchStateRef = useRef<{ search: string; parentId: string | null }>({
       search: '',
       parentId: null,
@@ -191,7 +196,10 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       searchStateRef.current = next
       setSearch(next.search)
       setDropdownParentId(next.parentId)
-      onSearchChange?.(next.search, next.parentId)
+      // a group menu is only navigation, no filter's values are open
+      const filter = getOpenFilterId(next.parentId)
+      if (next.search === previous.search && filter === getOpenFilterId(previous.parentId)) return
+      onSearchChange?.(next.search, filter)
     }
 
     const updateSearch = (next: string) => updateSearchState({ search: next })
@@ -364,7 +372,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       const option = options.find((candidate) => candidate.id === getFilterFromId(filterId))
       if (option?.group) {
         const groupOption = getShownRootOptions(options, groupOptions, disabledFilters).find(
-          (candidate) => candidate.id === `group-${getGroupName(option.group)}`,
+          (candidate) => candidate.id === `${GROUP_ID_PREFIX}${getGroupName(option.group)}`,
         )
         if (groupOption?.groupItems) {
           openOptions(groupOption.groupItems, groupOption.id, '')
@@ -1268,7 +1276,7 @@ const getShownRootOptions = (
     })
 
     groupOptionsByName.set(group, {
-      id: `group-${group}`,
+      id: `${GROUP_ID_PREFIX}${group}`,
       label: groupConfig?.label || group,
       icon: groupConfig?.icon,
       color: groupConfig?.color,
