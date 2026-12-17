@@ -38,10 +38,7 @@ export type SearchFilterQuickAction =
       values?: string[]
     }
 
-const GROUP_ID_PREFIX = 'group-'
-
-const getOpenFilterId = (parentId: string | null) =>
-  parentId?.startsWith(GROUP_ID_PREFIX) ? null : parentId
+const getGroupMenuId = (groupName: string) => `group-${groupName}`
 
 export interface SearchFilterProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
   filters: Filter[]
@@ -188,6 +185,12 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       parentId: null,
     })
 
+    // null for group menus, they are only navigation and no filter's values are open
+    const getOpenFilterId = (parentId: string | null) =>
+      options.some(({ group }) => group && getGroupMenuId(getGroupName(group)) === parentId)
+        ? null
+        : parentId
+
     // search text and dropdown scope change together, so onSearchChange gets one call per new pair
     const updateSearchState = (changes: { search?: string; parentId?: string | null }) => {
       const previous = searchStateRef.current
@@ -196,7 +199,6 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       searchStateRef.current = next
       setSearch(next.search)
       setDropdownParentId(next.parentId)
-      // a group menu is only navigation, no filter's values are open
       const filter = getOpenFilterId(next.parentId)
       if (next.search === previous.search && filter === getOpenFilterId(previous.parentId)) return
       onSearchChange?.(next.search, filter)
@@ -372,7 +374,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       const option = options.find((candidate) => candidate.id === getFilterFromId(filterId))
       if (option?.group) {
         const groupOption = getShownRootOptions(options, groupOptions, disabledFilters).find(
-          (candidate) => candidate.id === `${GROUP_ID_PREFIX}${getGroupName(option.group)}`,
+          (candidate) => candidate.id === getGroupMenuId(getGroupName(option.group)),
         )
         if (groupOption?.groupItems) {
           openOptions(groupOption.groupItems, groupOption.id, '')
@@ -1276,7 +1278,7 @@ const getShownRootOptions = (
     })
 
     groupOptionsByName.set(group, {
-      id: `${GROUP_ID_PREFIX}${group}`,
+      id: getGroupMenuId(group),
       label: groupConfig?.label || group,
       icon: groupConfig?.icon,
       color: groupConfig?.color,
