@@ -44,6 +44,7 @@ const Events = () => {
       />
       <button>after</button>
       <button onClick={() => input.current?.setFocus()}>set focus</button>
+      <button onClick={() => setDates({ selected: fromDateString('2025-01-02') })}>set date</button>
       <ol>
         {calls.map((call, index) => (
           <li key={index}>{call}</li>
@@ -52,6 +53,13 @@ const Events = () => {
     </div>
   )
 }
+
+/** Events in a native modal dialog */
+const Modal = () => (
+  <dialog ref={(dialog) => dialog && !dialog.open && dialog.showModal()}>
+    <Events />
+  </dialog>
+)
 
 /** a small panel that scrolls and clips, with a field in it */
 const Panel = () => {
@@ -83,6 +91,7 @@ const RangeCalendar = () => {
 
 export const scenarios = {
   Events: { render: () => <Events /> },
+  Modal: { render: () => <Modal /> },
   Panel: { render: () => <Panel /> },
   RangeCalendar: { render: () => <RangeCalendar /> },
 }

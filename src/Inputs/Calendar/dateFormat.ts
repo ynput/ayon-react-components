@@ -96,7 +96,7 @@ export const hasTime = (format: string) =>
 /**
  * A text written with a pattern as a local date; null when it is not one, or not a day that exists.
  * What the pattern leaves out comes from `reference`. While a year is being typed (`2`, `20`…) the
- * text is not a date yet; when `isDone`, two digits are a year of this century.
+ * text is not a date yet; when `isDone`, two digits are the year nearest to `reference`.
  */
 export const parseDate = (
   text: string,
@@ -123,7 +123,7 @@ export const parseDate = (
   if (typed.year && typed.year.length < 4) {
     // `yy` is always complete; three digits are never a year
     if (typed.year.length === 3 || (!isDone && format.includes('yyyy'))) return null
-    year += 2000
+    year += 100 * Math.round((reference.getFullYear() - year) / 100)
   }
   const month = !typed.month
     ? typed.year

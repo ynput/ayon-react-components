@@ -59,7 +59,8 @@ export const monthsBetween = (from: Date, to: Date) =>
 /** a day at the time of another date */
 export const withTimeOf = (day: Date, time?: Date | null) => {
   const date = startOfDay(day)
-  if (time) date.setHours(time.getHours(), time.getMinutes(), time.getSeconds())
+  if (time)
+    date.setHours(time.getHours(), time.getMinutes(), time.getSeconds(), time.getMilliseconds())
   return date
 }
 

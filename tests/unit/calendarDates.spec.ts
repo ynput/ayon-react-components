@@ -98,7 +98,8 @@ test.describe('days', () => {
   })
 
   test('a day keeps the time of another date', () => {
-    const date = withTimeOf(day('2026-03-29'), new Date(2026, 0, 1, 17, 45, 30))
+    const date = withTimeOf(day('2026-03-29'), new Date(2026, 0, 1, 17, 45, 30, 123))
+    expect(date.getMilliseconds()).toBe(123)
     expect(formatDate(date, 'yyyy-MM-dd HH:mm:ss')).toBe('2026-03-29 17:45:30')
   })
 
@@ -206,6 +207,9 @@ test.describe('text', () => {
     expect(parse('1/2/2027', 'dd/MM/yyyy')).toBe('2027-02-01 00:00')
     expect(parse('1/2/27', 'dd/MM/yyyy', true)).toBe('2027-02-01 00:00')
     expect(parse('1/2/202', 'dd/MM/yyyy', true)).toBeNull()
+    const reference = new Date(1999, 0, 1)
+    expect(parseDate('30/12/99', 'dd/MM/yy', { reference })?.getFullYear()).toBe(1999)
+    expect(parseDate('30/12/01', 'dd/MM/yy', { reference })?.getFullYear()).toBe(2001)
   })
 
   test('refuses days and times that do not exist', () => {

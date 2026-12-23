@@ -183,6 +183,35 @@ test.describe('InputDate', () => {
     await expect(field(page)).toHaveValue('')
   })
 
+  test('leaving the field does not report a typed date again', async ({ page }) => {
+    await open(page, 'Test/Events')
+    await field(page).fill('09/12/2026')
+    await expect(calls(page).last()).toHaveText('change 2026-12-09 00:00')
+    // changed from outside, the focus still in the field
+    await page.getByRole('button', { name: 'set date' }).dispatchEvent('click')
+    await page.keyboard.press('Tab')
+    await expect(field(page)).toHaveValue('02/01/2025')
+    await expect(calls(page).filter({ hasText: 'change' })).toHaveCount(1)
+  })
+
+  test('Enter on a text that is not a date does not confirm the dialog', async ({ page }) => {
+    await open(page, 'InputDate/InDialog')
+    await page.getByRole('button', { name: 'Open dialog' }).click()
+    await expect(calendar(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.keyboard.type('nope')
+    await page.keyboard.press('Enter')
+    await expect(field(page)).toHaveValue('')
+    await expect(page.locator('.dialog')).toBeVisible()
+  })
+
+  test('days can be clicked in a native modal dialog', async ({ page }) => {
+    await open(page, 'Test/Modal')
+    await field(page).click()
+    await day(page, 'December 24th, 2026').click()
+    await expect(field(page)).toHaveValue('24/12/2026')
+  })
+
   test('is cleared with its button', async ({ page }) => {
     await open(page, 'InputDate/Clearable')
     await expect(field(page)).toHaveAttribute('placeholder', 'Pick a date')

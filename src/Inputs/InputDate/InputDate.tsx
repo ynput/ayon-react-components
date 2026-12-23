@@ -67,7 +67,7 @@ interface InputDateBaseProps extends DayLimits, AriaAttributes {
   /** under the input's left edge by default; it changes sides when there is no room */
   popperPlacement?: PopoverPlacement
   popperClassName?: string
-  /** the id of the element to render the calendar in, instead of the body */
+  /** the id of the element to render the calendar in, instead of the body or a modal `<dialog>` */
   portalId?: string
   /** a button to clear the date */
   isClearable?: boolean
@@ -223,9 +223,8 @@ export const InputDate = forwardRef<InputDateRef, InputDateProps>((props, ref) =
     : toText(selected)
 
   const change = (date: Date | null, event?: DateEvent) => {
-    if (props.selectsRange || (isSameTime(date, selected) && !allowSameDay)) return false
+    if (props.selectsRange || (isSameTime(date, selected) && !allowSameDay)) return
     props.onChange?.(date, event)
-    return true
   }
 
   /** a typed day that can be picked; null for anything else */
@@ -246,30 +245,41 @@ export const InputDate = forwardRef<InputDateRef, InputDateProps>((props, ref) =
     return date && !isDayDisabled(date, limits) ? date : null
   }
 
-  /** reports the date in a text, if there is one and it is not the one selected; true when it did */
+  /** a single date, or the first and last ones of a range */
+  const splitText = (text: string) =>
+    (props.selectsRange ? text.split(formats[0].includes('-') ? ' - ' : '-') : [text]).map((part) =>
+      part.trim(),
+    )
+
+  /** reports the date in a text, if there is one and it is not the one selected */
   const readText = (text: string, isDone: boolean, event: DateEvent) => {
     const typed = text.trim()
     if (!props.selectsRange) {
       const date = typed ? readDay(typed, isDone) : null
-      return (!!date || !typed) && change(date, event)
+      if (date || !typed) change(date, event)
+      return
     }
-    const separator = formats[0].includes('-') ? ' - ' : '-'
-    const [startText = '', endText = ''] = typed.split(separator).map((part) => part.trim())
+    const [startText, endText = ''] = splitText(typed)
     const start = startText ? readDay(startText, isDone) : null
     const end = endText.replace(/-$/, '') ? readDay(endText, isDone) : null
     // not in full yet, or the wrong way round
-    if ((startText && !start) || (endText && !end) || (end && (!start || end < start))) return false
-    if (isSameTime(start, startDate) && isSameTime(end, endDate)) return false
+    if ((startText && !start) || (endText && !end) || (end && (!start || end < start))) return
+    if (isSameTime(start, startDate) && isSameTime(end, endDate)) return
     props.onChange?.([start, end], event)
-    return true
   }
+
+  /** the draft was typed in full, so it is reported already */
+  const isDraftRead = () =>
+    splitText(draftNow.current ?? '').every((part) => !part || readDay(part, false))
 
   /** the draft read a last time and dropped: the field shows the date again */
   const finishDraft = (event: DateEvent) => {
     const text = draftNow.current
-    if (text === null) return false
+    if (text === null) return
+    const isRead = isDraftRead()
     setDraft(null)
-    return readText(text, true, event)
+    // not twice: the date may have changed from outside since
+    if (!isRead) readText(text, true, event)
   }
 
   // ---- the focus ----
@@ -386,14 +396,10 @@ export const InputDate = forwardRef<InputDateRef, InputDateProps>((props, ref) =
     const isArrow = event.key === 'ArrowDown' || event.key === 'ArrowUp'
     if (!isOpen) {
       if (event.key === 'Enter' && draftNow.current !== null) {
-        // a date only read now: a dialog around the field does not have it yet to confirm it
-        if (finishDraft(event)) event.preventDefault()
-      } else if (
-        (isArrow || event.key === 'Enter') &&
-        !preventOpenOnFocus &&
-        !disabled &&
-        !readOnly
-      ) {
+        // a text only read now, or not a date: a dialog around the field must not confirm the old one
+        if (!isDraftRead()) event.preventDefault()
+        finishDraft(event)
+      } else if ((isArrow || event.key === 'Enter') && !disabled && !readOnly) {
         if (isArrow) event.preventDefault()
         setOpen(true)
       }
@@ -520,7 +526,10 @@ export const InputDate = forwardRef<InputDateRef, InputDateProps>((props, ref) =
           >
             {calendar}
           </AnchoredPopover>,
-          (portalId && document.getElementById(portalId)) || document.body,
+          (portalId && document.getElementById(portalId)) ||
+            // the body is inert behind a modal <dialog>
+            field.current?.closest('dialog') ||
+            document.body,
         )}
     </Styled.Field>
   )
