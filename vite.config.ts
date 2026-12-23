@@ -9,8 +9,8 @@ const { EsLinter, linterPlugin } = EsLint
 
 const pkg = JSON.parse(readFileSync(resolve('package.json'), 'utf-8'))
 // Dependencies are left for the app to bundle, so it shares one copy with its own imports.
-// Their CSS (e.g. react-datepicker.css) is still bundled into style.css. ESM only packages
-// (lodash-es) stay in devDependencies and are bundled, so the UMD build still works with require().
+// Their CSS is still bundled into style.css. ESM only packages (lodash-es) stay in devDependencies
+// and are bundled, so the UMD build still works with require().
 const externalPackages = Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies })
 const isExternal = (id: string) =>
   !id.endsWith('.css') && externalPackages.some((name) => id === name || id.startsWith(`${name}/`))
@@ -44,7 +44,6 @@ export default defineConfig((configEnv) => ({
           'match-sorter': 'matchSorter',
           overlayscrollbars: 'OverlayScrollbarsGlobal',
           'overlayscrollbars-react': 'OverlayScrollbarsReact',
-          'react-datepicker': 'DatePicker',
         },
       },
     },

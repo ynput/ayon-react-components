@@ -1,41 +1,27 @@
 // Days as `YYYY-MM-DD` strings, read and written in local time: a day picked is that day wherever
 // the user is (Date's own ISO string is UTC and can move it to the day before or after).
+import { localDay } from '../Calendar/calendarDates'
+import { MONTH_NAMES, formatDate } from '../Calendar/dateFormat'
 
-const pad = (n: number) => String(n).padStart(2, '0')
+const pad = (n: number, length = 2) => String(n).padStart(length, '0')
 
 /** a Date → its local day, `YYYY-MM-DD` */
 export const toDateString = (date: Date) =>
-  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 
 /** `YYYY-MM-DD` → midnight of that day, local time; null when empty or not a day */
 export const fromDateString = (value?: string | null) => {
   const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})/)
   if (!match) return null
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-  return isNaN(date.getTime()) ? null : date
+  return localDay(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
 }
 
-const MONTHS = [
-  'january',
-  'february',
-  'march',
-  'april',
-  'may',
-  'june',
-  'july',
-  'august',
-  'september',
-  'october',
-  'november',
-  'december',
-]
+const MONTHS = MONTH_NAMES.map((name) => name.toLowerCase())
 
 /** `YYYY-MM-DD` → "17 Nov 2026"; empty when it is not a day */
 export const formatDay = (value?: string | null) => {
   const date = fromDateString(value)
-  if (!date) return ''
-  const month = MONTHS[date.getMonth()]
-  return `${date.getDate()} ${month[0].toUpperCase()}${month.slice(1, 3)} ${date.getFullYear()}`
+  return date ? formatDate(date, 'd MMM yyyy') : ''
 }
 
 /** the day of a year, month (1–12) and date, `YYYY-MM-DD`; null when there is no such day */

@@ -106,6 +106,7 @@ export { InputPassword } from './Inputs/InputPassword'
 export { LockedInput } from './Inputs/LockedInput'
 // date
 export { InputDate } from './Inputs/InputDate'
+export type { InputDateProps, InputDateRef } from './Inputs/InputDate'
 // date range: a calendar to pick a range, and a field with a popover for it
 export * from './Inputs/DateRange'
 
