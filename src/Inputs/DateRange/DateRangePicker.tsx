@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { Button } from '../../Buttons/Button'
 import { Icon } from '../../Icon'
+import { useAnchoredPopover } from '../../helpers/useAnchoredPopover'
 import * as Styled from './DateRange.styled'
 
 export interface DateRangePickerProps {
@@ -58,7 +59,7 @@ const setRef = <T,>(ref: Ref<T> | undefined, element: T | null) => {
 /** where the focus goes in the popover: the choice made, else a calendar's day, else its first button */
 const focusTarget = (box: HTMLElement) =>
   box.querySelector<HTMLElement>('button.selected') ??
-  box.querySelector<HTMLElement>('.react-datepicker__day[tabindex="0"]') ??
+  box.querySelector<HTMLElement>('.date-calendar__day[tabindex="0"]') ??
   box.querySelector<HTMLElement>('button')
 
 /**
@@ -91,57 +92,27 @@ export const DateRangePicker = ({
     setOwnOpen(next)
     onOpenChange?.(next)
   }
-  // the listeners added on opening call the latest onOpenChange
-  const setOpenNow = useRef(setOpen)
-  setOpenNow.current = setOpen
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const textInput = useRef<HTMLInputElement | null>(null)
   const popover = useRef<HTMLDivElement>(null)
 
-  // under the field, or above it when there is no room below, else as low as fits
-  const place = () => {
-    const box = popover.current
-    if (!root.current || !box) return
-    const field = root.current.getBoundingClientRect()
-    // under the field, or above it when there is no room below, else as low as fits
-    const below = field.bottom + 4
-    const above = field.top - 4 - box.offsetHeight
-    const fitsBelow = below + box.offsetHeight <= window.innerHeight - 8
-    const top = fitsBelow
-      ? below
-      : above >= 8
-      ? above
-      : Math.max(8, window.innerHeight - box.offsetHeight - 8)
-    box.style.top = `${top}px`
-    box.style.left = `${Math.max(
-      8,
-      Math.min(field.left, window.innerWidth - box.offsetWidth - 8),
-    )}px`
-    box.style.visibility = 'visible'
-  }
+  // a click anywhere else closes it
+  useAnchoredPopover({
+    open,
+    anchor: root,
+    popover,
+    onPointerDownOutside: () => setOpen(false),
+  })
 
-  // placed once it is rendered and its width is known, then focused on the choice made: Tab goes
-  // on from there, Escape comes back. Typing keeps the focus in the input.
+  // once it is placed the focus goes to the choice made: Tab goes on from there, Escape comes back.
+  // Typing keeps the focus in the input.
   useLayoutEffect(() => {
     const box = popover.current
-    if (!open || !box) return
-    place()
-    if (input) return
+    if (!open || !box || input) return
     const target = focusTarget(box)
     target?.scrollIntoView({ block: 'nearest' })
     target?.focus()
-  }, [open])
-
-  // it follows the field when a panel scrolls or the window resizes
-  useEffect(() => {
-    if (!open) return
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    return () => {
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-    }
   }, [open])
 
   // closed: back on the field when the focus was in the popover (gone with it), not when a click
@@ -156,18 +127,6 @@ export const DateRangePicker = ({
     if (!open && wasOpen.current && closedWithFocus.current && (!focus || focus === document.body))
       (textInput.current ?? trigger.current)?.focus()
     wasOpen.current = open
-  }, [open])
-
-  // a click anywhere else closes it
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (!root.current?.contains(target) && !popover.current?.contains(target))
-        setOpenNow.current(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open])
 
   return (

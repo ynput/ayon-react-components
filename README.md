@@ -27,3 +27,4 @@ After cloning the repo, you'll need to run `yarn install`. Then, you can:
 - **Run locally:** `yarn storybook`
 - **Build:** `yarn build-storybook`
 - **Build package:** `yarn build`
+- **Test:** `yarn test` (once before: `npx playwright install chromium webkit`)

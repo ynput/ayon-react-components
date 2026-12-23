@@ -1,6 +1,6 @@
 import { HTMLAttributes, forwardRef, useState } from 'react'
 import clsx from 'clsx'
-import { InputDate } from '../InputDate'
+import { Calendar } from '../Calendar/Calendar'
 import { fromDateString, toDateString } from './dates'
 import * as Styled from './DateRange.styled'
 
@@ -64,10 +64,6 @@ export const DateRangeCalendar = forwardRef<HTMLDivElement, DateRangeCalendarPro
     }
     const from = start ?? fromDateString(value?.from)
     const to = start ? null : fromDateString(value?.to)
-    const bounds = {
-      minDate: fromDateString(min) ?? undefined,
-      maxDate: fromDateString(max) ?? undefined,
-    }
 
     return (
       <Styled.Calendar ref={ref} className={clsx('date-range-calendar', className)} {...props}>
@@ -91,44 +87,22 @@ export const DateRangeCalendar = forwardRef<HTMLDivElement, DateRangeCalendarPro
             ))}
           </ul>
         )}
-        {selectsRange ? (
-          <InputDate
-            inline
-            selectsRange
-            {...bounds}
-            monthsShown={monthsShown}
-            calendarStartDay={weekStartsOn}
-            selected={from}
-            startDate={from}
-            endDate={to}
-            openToDate={from ?? new Date()}
-            onChange={([first, last]: [Date | null, Date | null]) => {
-              if (!first) return
-              if (!last) return setStart(first)
-              setStart(null)
-              onChange({ from: toDateString(first), to: toDateString(last) })
-            }}
-          />
-        ) : (
-          <InputDate
-            inline
-            {...bounds}
-            monthsShown={monthsShown}
-            calendarStartDay={weekStartsOn}
-            selected={from}
-            // the day picked again still reports it
-            allowSameDay
-            // the day as a range of one: drawn like a range's ends
-            startDate={from}
-            endDate={to ?? from}
-            openToDate={from ?? new Date()}
-            onChange={(date: Date | null) => {
-              if (!date) return
-              const day = toDateString(date)
-              onChange({ from: day, to: day })
-            }}
-          />
-        )}
+        <Calendar
+          minDate={fromDateString(min)}
+          maxDate={fromDateString(max)}
+          monthsShown={monthsShown}
+          weekStartsOn={weekStartsOn}
+          selected={from}
+          startDate={from}
+          // one day is a range of one: drawn like a range's ends
+          endDate={to ?? (selectsRange ? null : from)}
+          selectsRange={selectsRange}
+          onPick={(day) => {
+            if (selectsRange && (!from || to || day < from)) return setStart(day)
+            setStart(null)
+            onChange({ from: toDateString((selectsRange && from) || day), to: toDateString(day) })
+          }}
+        />
       </Styled.Calendar>
     )
   },
