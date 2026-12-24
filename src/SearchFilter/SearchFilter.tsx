@@ -38,6 +38,8 @@ export type SearchFilterQuickAction =
       values?: string[]
     }
 
+const getGroupMenuId = (groupName: string) => `group-${groupName}`
+
 export interface SearchFilterProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
   filters: Filter[]
   onChange: (filters: Filter[]) => void
@@ -47,6 +49,8 @@ export interface SearchFilterProps extends Omit<React.HTMLAttributes<HTMLDivElem
   onQuickAction?: (id: string) => void
   compact?: boolean // shrink the bar to 28px with smaller padding/text (left search icon stays normal)
   onFinish?: (filters: Filter[]) => void
+  // live search text plus the filter whose value dropdown is open (null at root level and in group menus)
+  onSearchChange?: (search: string, filter: string | null) => void
   enableGlobalSearch?: boolean
   globalSearchConfig?: {
     enableMultiple?: boolean
@@ -81,6 +85,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       filters = [],
       onChange,
       onFinish,
+      onSearchChange,
       options: rawOptions = [],
       groupOptions = [],
       quickActions,
@@ -173,6 +178,33 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
     const [isEditingExisting, setIsEditingExisting] = useState(false)
     // index of the currently highlighted dropdown option (React state instead of browser focus)
     const [highlightedOptionIndex, setHighlightedOptionIndex] = useState<number | null>(null)
+
+    // the current pair in a ref, so handlers in the same event see it settled
+    const searchStateRef = useRef<{ search: string; parentId: string | null }>({
+      search: '',
+      parentId: null,
+    })
+
+    // null for group menus, they are only navigation and no filter's values are open
+    const getOpenFilterId = (parentId: string | null) =>
+      options.some(({ group }) => group && getGroupMenuId(getGroupName(group)) === parentId)
+        ? null
+        : parentId
+
+    // search text and dropdown scope change together, so onSearchChange gets one call per new pair
+    const updateSearchState = (changes: { search?: string; parentId?: string | null }) => {
+      const previous = searchStateRef.current
+      const next = { ...previous, ...changes }
+      if (next.search === previous.search && next.parentId === previous.parentId) return
+      searchStateRef.current = next
+      setSearch(next.search)
+      setDropdownParentId(next.parentId)
+      const filter = getOpenFilterId(next.parentId)
+      if (next.search === previous.search && filter === getOpenFilterId(previous.parentId)) return
+      onSearchChange?.(next.search, filter)
+    }
+
+    const updateSearch = (next: string) => updateSearchState({ search: next })
 
     const parentOption = options.find(
       (option) => dropdownParentId && option.id === getFilterFromId(dropdownParentId),
@@ -299,62 +331,90 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
 
     const inlineSuggestion = suggestedOption?.label || ''
 
-    const closeSearch = () => {
-      setSearch('')
+    const stopChipEditing = () => {
       setEditingSearchChipId(null)
       setIsEditingExisting(false)
     }
 
-    const openOptions = (options: Option[], parentId: string | null) => {
+    const closeSearch = () => {
+      updateSearch('')
+      stopChipEditing()
+    }
+
+    // pass search when the text changes together with the scope
+    const openOptions = (
+      options: Option[],
+      parentId: string | null,
+      search = searchStateRef.current.search,
+    ) => {
       setOptions(options)
-      setDropdownParentId(parentId)
+      updateSearchState({ search, parentId })
     }
 
     type OpenInitialOptionsConfig = {
       hidable?: boolean
       filters?: Filter[]
+      search?: string
     }
 
     const openInitialOptions = (e?: React.MouseEvent, config?: OpenInitialOptionsConfig) => {
-      const { hidable = false, filters = [] } = config || {}
+      const { hidable = false, filters = [], search } = config || {}
       e?.stopPropagation()
       if (dropdownOptions?.length && hidable) {
         // if it's already open, close it
         closeOptions()
       } else {
         // open the initial options
-        openOptions(getShownRootOptions(options, groupOptions, disabledFilters), null)
+        openOptions(getShownRootOptions(options, groupOptions, disabledFilters), null, search)
       }
     }
 
+    // back to the menu a finished filter came from, with the search text cleared
     const openOptionsAfterFilter = (filterId: string, filters: Filter[]) => {
       const option = options.find((candidate) => candidate.id === getFilterFromId(filterId))
       if (option?.group) {
         const groupOption = getShownRootOptions(options, groupOptions, disabledFilters).find(
-          (candidate) => candidate.id === `group-${getGroupName(option.group)}`,
+          (candidate) => candidate.id === getGroupMenuId(getGroupName(option.group)),
         )
         if (groupOption?.groupItems) {
-          openOptions(groupOption.groupItems, groupOption.id)
+          openOptions(groupOption.groupItems, groupOption.id, '')
           return
         }
       }
 
-      openInitialOptions(undefined, { filters })
+      openInitialOptions(undefined, { filters, search: '' })
     }
 
-    const closeOptions = () => {
+    const closeOptions = (search = searchStateRef.current.search) => {
       setOptions(null)
-      setDropdownParentId(null)
+      updateSearchState({ search, parentId: null })
+    }
+
+    // with enableMultiple: false a commit leaves a single global search chip:
+    // the one being edited when keepId names it, otherwise the newest
+    const collapseGlobalSearch = (next: Filter[], keepId?: string) => {
+      if (globalSearchConfig?.enableMultiple !== false) return next
+      const searchIds = next
+        .filter((filter) => getFilterFromId(filter.id) === SEARCH_FILTER_ID)
+        .map((filter) => filter.id)
+      if (searchIds.length < 2) return next
+      const keep =
+        keepId && searchIds.includes(keepId) ? keepId : searchIds[searchIds.length - 1]
+      return next.filter(
+        (filter) => getFilterFromId(filter.id) !== SEARCH_FILTER_ID || filter.id === keep,
+      )
     }
 
     const handleClose = (filters: Filter[]) => {
       // remove any filters that have no values
-      const updatedFilters = filters.filter((filter) => filter.values && filter.values.length > 0)
+      const updatedFilters = collapseGlobalSearch(
+        filters.filter((filter) => filter.values && filter.values.length > 0),
+      )
       onChange(updatedFilters)
 
       // clear the inline search text and close the dropdown
-      closeSearch()
-      closeOptions()
+      closeOptions('')
+      stopChipEditing()
       // call onClose if it exists
       onFinish && onFinish(updatedFilters)
 
@@ -374,8 +434,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       const filterOption = !parentId ? findOption(options, option.id) || option : option
 
       if (option.isGroup && option.groupItems) {
-        openOptions(option.groupItems, option.id)
-        setSearch('')
+        openOptions(option.groupItems, option.id, '')
         setTimeout(() => searchInputRef.current?.focus(), 0)
         return
       }
@@ -490,9 +549,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
             handleClose(updatedFilters)
           } else if (config?.restart) {
             // go back to the group menu when this filter belongs to one
-            setSearch('')
-            setEditingSearchChipId(null)
-            setIsEditingExisting(false)
+            stopChipEditing()
             openOptionsAfterFilter(parentId, updatedFilters)
           }
         }
@@ -511,7 +568,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       ) {
         const newOptions = values?.map((value) => ({ ...value, parentId: newId })) || []
 
-        openOptions(newOptions, newId)
+        openOptions(newOptions, newId, '')
         loadOptionValues(filterOption)
         // enter inline chip editing mode so the chip's search input drives the value selection
         setEditingSearchChipId(newId)
@@ -524,7 +581,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       // parentId case: preserve editingSearchChipId — it is cleared by handleClose when done
 
       // RESET SEARCH
-      setSearch('')
+      updateSearch('')
     }
 
     const handleEditFilter = (id: string) => {
@@ -535,8 +592,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       if (filter && getFilterFromId(id) === SEARCH_FILTER_ID) {
         const raw = filter.values?.[0]?.label || String(filter.values?.[0]?.id || '')
         setEditingSearchChipId(id)
-        setSearch(raw.replace(/%/g, '')) // strip LIKE wildcards for display
-        closeOptions()
+        closeOptions(raw.replace(/%/g, '')) // strip LIKE wildcards for display
         return
       }
 
@@ -545,13 +601,11 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       setIsEditingExisting(true)
 
       const firstCustomValue = filter?.values?.find((v) => v.isCustom)
-      if (firstCustomValue) {
-        setSearch(firstCustomValue.label || String(firstCustomValue.id))
-      } else {
-        setSearch('')
-      }
+      const customText = firstCustomValue
+        ? firstCustomValue.label || String(firstCustomValue.id)
+        : ''
 
-      handleEditFilterValues(id, filter)
+      handleEditFilterValues(id, filter, customText)
     }
 
     // commit in-place search chip edit for SEARCH_FILTER_ID: update its value, or remove if cleared
@@ -559,15 +613,18 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       const id = editingSearchChipId
       if (!id) return
       const text = search.trim()
-      const updatedFilters = text
-        ? filters.map((f) => (f.id === id ? { ...f, values: [{ id: text, label: text }] } : f))
-        : filters.filter((f) => f.id !== id)
+      const updatedFilters = collapseGlobalSearch(
+        text
+          ? filters.map((f) => (f.id === id ? { ...f, values: [{ id: text, label: text }] } : f))
+          : filters.filter((f) => f.id !== id),
+        id,
+      )
       closeSearch()
       onChange(updatedFilters)
       onFinish && onFinish(updatedFilters)
     }
 
-    const handleEditFilterValues = (id: string, filter?: Filter) => {
+    const handleEditFilterValues = (id: string, filter: Filter | undefined, search: string) => {
       if (filter && filter.values && filter.values.length > 0) {
         // Merge options with filter values to include custom values
         const newOptions = mergeOptionsWithFilterValues(filter, options).map((value) => ({
@@ -585,9 +642,9 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
             return 0
           })
         }
-        openOptions(newOptions, id)
+        openOptions(newOptions, id, search)
       } else {
-        openOptions(options, id)
+        openOptions(options, id, search)
       }
       loadOptionValues(findOption(options, getFilterFromId(id)))
     }
@@ -615,8 +672,12 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
       onChange(updatedFilters)
       onFinish && onFinish(updatedFilters)
       // close the dropdown and any chip editing state
-      closeOptions()
-      if (editingSearchChipId === id) closeSearch()
+      if (editingSearchChipId === id) {
+        closeOptions('')
+        stopChipEditing()
+      } else {
+        closeOptions()
+      }
     }
 
     const handleInvertFilter = (id: string) => {
@@ -907,9 +968,9 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
     ) => {
       if (config?.restart) {
         // update filters
-        onChange(filters)
+        onChange(collapseGlobalSearch(filters))
         // clear chip editing state before going back to root
-        closeSearch()
+        stopChipEditing()
         // go back to the group menu when this filter belongs to one
         const previousFilterId = config.previous || dropdownParentId || ''
         openOptionsAfterFilter(previousFilterId, filters)
@@ -1052,7 +1113,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
                       searchInputRef={editingSearchChipId === filter.id ? chipSearchRef : undefined}
                       search={{
                         value: search,
-                        onChange: (e) => setSearch(e.target.value),
+                        onChange: (e) => updateSearch(e.target.value),
                         onKeyDown: handleChipInputKeyDown,
                       }}
                       onEdit={handleEditFilter}
@@ -1081,7 +1142,7 @@ export const SearchFilter = forwardRef<SearchFilterRef, SearchFilterProps>(
                   placeholder={filters.length ? '' : getEmptyPlaceholder(enableGlobalSearch)}
                   onChange={(e) => {
                     const val = e.target.value
-                    setSearch(val)
+                    updateSearch(val)
                     if (val && !dropdownOptions) openInitialOptions(undefined, { filters })
                   }}
                   onKeyDown={handleInputKeyDown}
@@ -1217,7 +1278,7 @@ const getShownRootOptions = (
     })
 
     groupOptionsByName.set(group, {
-      id: `group-${group}`,
+      id: getGroupMenuId(group),
       label: groupConfig?.label || group,
       icon: groupConfig?.icon,
       color: groupConfig?.color,
